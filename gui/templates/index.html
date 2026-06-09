@@ -1,0 +1,243 @@
+{% extends "base.html" %}
+
+{% block title %}GameTrack — Promocje i Ceny Gier{% endblock %}
+
+{% block content %}
+
+<!-- Nagłówek strony -->
+<div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-3">
+    <div>
+        <h1 class="section-title mb-0">
+            <i class="bi bi-tags me-2" style="color: var(--accent);"></i>
+            Aktualne <span class="accent">Promocje</span>
+        </h1>
+        <p class="text-muted mb-0 mt-1" style="font-size:0.8rem;">
+            {{ total }} gier w bazie danych
+        </p>
+    </div>
+    <a href="/admin" class="btn btn-outline-accent">
+        <i class="bi bi-gear me-1"></i> Panel Admina
+    </a>
+</div>
+
+<!-- Panel filtrowania -->
+<div class="filter-panel mb-4">
+    <form method="GET" action="/" id="filterForm" class="row g-3 align-items-end">
+        <!-- Wyszukiwarka -->
+        <div class="col-12 col-md-4">
+            <label class="form-label text-muted" style="font-size:0.75rem; font-weight:600; text-transform:uppercase; letter-spacing:0.5px;">
+                <i class="bi bi-search me-1"></i>Szukaj gry
+            </label>
+            <input
+                type="text"
+                name="search"
+                class="form-control"
+                placeholder="np. Cyberpunk, Witcher..."
+                value="{{ search }}"
+                autocomplete="off"
+            >
+        </div>
+
+        <!-- Filtr sklepu -->
+        <div class="col-6 col-md-3">
+            <label class="form-label text-muted" style="font-size:0.75rem; font-weight:600; text-transform:uppercase; letter-spacing:0.5px;">
+                <i class="bi bi-shop me-1"></i>Sklep
+            </label>
+            <select name="store" class="form-select">
+                <option value="" {% if not store %}selected{% endif %}>Wszystkie</option>
+                <option value="Steam" {% if store == 'Steam' %}selected{% endif %}>Steam</option>
+                <option value="GOG"   {% if store == 'GOG'   %}selected{% endif %}>GOG</option>
+                <option value="Epic"  {% if store == 'Epic'  %}selected{% endif %}>Epic Games</option>
+            </select>
+        </div>
+
+        <!-- Filtr rabatu -->
+        <div class="col-6 col-md-3">
+            <label class="form-label text-muted" style="font-size:0.75rem; font-weight:600; text-transform:uppercase; letter-spacing:0.5px;">
+                <i class="bi bi-percent me-1"></i>Min. rabat
+            </label>
+            <select name="min_discount" class="form-select">
+                <option value="0"  {% if min_discount == 0  %}selected{% endif %}>Dowolny</option>
+                <option value="10" {% if min_discount == 10 %}selected{% endif %}>≥ 10%</option>
+                <option value="25" {% if min_discount == 25 %}selected{% endif %}>≥ 25%</option>
+                <option value="50" {% if min_discount == 50 %}selected{% endif %}>≥ 50%</option>
+                <option value="75" {% if min_discount == 75 %}selected{% endif %}>≥ 75%</option>
+            </select>
+        </div>
+
+        <!-- Przyciski -->
+        <div class="col-12 col-md-2 d-flex gap-2">
+            <button type="submit" class="btn btn-accent flex-grow-1">
+                <i class="bi bi-funnel me-1"></i>Filtruj
+            </button>
+            <a href="/" class="btn btn-outline-accent" title="Wyczyść filtry">
+                <i class="bi bi-x-lg"></i>
+            </a>
+        </div>
+    </form>
+</div>
+
+<!-- Tabela gier -->
+{% if games %}
+<div class="surface p-0 overflow-hidden">
+    <table class="games-table">
+        <thead>
+            <tr>
+                <th style="width:60px;"></th>
+                <th>Tytuł gry</th>
+                <th>Gatunek</th>
+                <th>Sklep</th>
+                <th class="text-end">Cena</th>
+                <th class="text-center">Rabat</th>
+                <th class="text-center">Ocena</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for game in games %}
+            <tr onclick="window.location='/game/{{ game.slug }}'">
+                <!-- Okładka -->
+                <td>
+                    {% if game.cover_url %}
+                    <img src="{{ game.cover_url }}" alt="{{ game.title }}" class="game-cover-sm">
+                    {% else %}
+                    <div class="game-cover-sm d-flex align-items-center justify-content-center" style="background: var(--bg-surface);">
+                        <i class="bi bi-controller" style="color:var(--text-muted); font-size:0.9rem;"></i>
+                    </div>
+                    {% endif %}
+                </td>
+
+                <!-- Tytuł -->
+                <td>
+                    <div style="font-weight:600; color:var(--text-primary); font-size:0.9rem;">
+                        {{ game.title }}
+                    </div>
+                    {% if game.developer %}
+                    <div style="font-size:0.75rem; color:var(--text-muted);">{{ game.developer }}</div>
+                    {% endif %}
+                </td>
+
+                <!-- Gatunki -->
+                <td>
+                    {% if game.genres %}
+                    <span style="font-size:0.75rem; color:var(--text-muted);">
+                        {{ game.genres[:2] | join(', ') }}
+                    </span>
+                    {% else %}
+                    <span class="text-muted">—</span>
+                    {% endif %}
+                </td>
+
+                <!-- Sklepy -->
+                <td>
+                    {% for price in game.store_prices %}
+                    <span class="badge-store
+                        {% if price.store == 'Steam' %}badge-steam
+                        {% elif price.store == 'GOG' %}badge-gog
+                        {% else %}badge-epic{% endif %}
+                        me-1">
+                        {{ price.store }}
+                    </span>
+                    {% endfor %}
+                </td>
+
+                <!-- Cena -->
+                <td class="text-end">
+                    {% if game.best_price is not none %}
+                        {% if game.best_price == 0 %}
+                        <span style="color: var(--discount-text); font-weight:700;">GRATIS</span>
+                        {% else %}
+                        <span style="font-weight:700; color:var(--text-primary);">
+                            {{ "%.2f"|format(game.best_price) }} PLN
+                        </span>
+                        {% endif %}
+                    {% else %}
+                    <span class="text-muted">—</span>
+                    {% endif %}
+                </td>
+
+                <!-- Rabat -->
+                <td class="text-center">
+                    {% if game.best_discount and game.best_discount > 0 %}
+                    <span class="discount-badge">-{{ game.best_discount }}%</span>
+                    {% else %}
+                    <span class="text-muted" style="font-size:0.8rem;">—</span>
+                    {% endif %}
+                </td>
+
+                <!-- Ocena Metacritic -->
+                <td class="text-center">
+                    {% if game.community and game.community.metacritic_score %}
+                    {% set score = game.community.metacritic_score %}
+                    <span style="
+                        font-weight:700; font-size:0.85rem;
+                        color: {% if score >= 75 %}var(--discount-text){% elif score >= 50 %}#ffcc02{% else %}#ff3b30{% endif %};
+                    ">{{ score }}</span>
+                    {% else %}
+                    <span class="text-muted" style="font-size:0.8rem;">N/A</span>
+                    {% endif %}
+                </td>
+
+                <!-- Link -->
+                <td>
+                    <i class="bi bi-chevron-right" style="color:var(--text-muted);"></i>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- Paginacja -->
+{% if total > per_page %}
+<nav class="mt-4 d-flex justify-content-center">
+    <ul class="pagination">
+        {% set total_pages = (total / per_page) | round(0, 'ceil') | int %}
+
+        <!-- Poprzednia strona -->
+        <li class="page-item {% if page <= 1 %}disabled{% endif %}">
+            <a class="page-link" href="?page={{ page-1 }}&search={{ search }}&store={{ store }}&min_discount={{ min_discount }}">
+                <i class="bi bi-chevron-left"></i>
+            </a>
+        </li>
+
+        <!-- Numerki stron -->
+        {% for p in range([1, page-2]|max, [total_pages+1, page+3]|min) %}
+        <li class="page-item {% if p == page %}active{% endif %}">
+            <a class="page-link" href="?page={{ p }}&search={{ search }}&store={{ store }}&min_discount={{ min_discount }}">{{ p }}</a>
+        </li>
+        {% endfor %}
+
+        <!-- Następna strona -->
+        <li class="page-item {% if page >= total_pages %}disabled{% endif %}">
+            <a class="page-link" href="?page={{ page+1 }}&search={{ search }}&store={{ store }}&min_discount={{ min_discount }}">
+                <i class="bi bi-chevron-right"></i>
+            </a>
+        </li>
+    </ul>
+</nav>
+{% endif %}
+
+{% else %}
+<!-- Stan pusty -->
+<div class="surface">
+    <div class="empty-state">
+        <i class="bi bi-search"></i>
+        <h5 style="color: var(--text-primary);">Brak wyników</h5>
+        <p class="text-muted">
+            {% if search or store or min_discount %}
+                Żadna gra nie spełnia kryteriów. Spróbuj zmienić filtry.
+            {% else %}
+                Baza danych jest pusta. Uruchom skanowanie w panelu admina.
+            {% endif %}
+        </p>
+        {% if not search and not store %}
+        <a href="/admin" class="btn btn-accent mt-2">
+            <i class="bi bi-play-circle me-1"></i>Uruchom skanowanie
+        </a>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+
+{% endblock %}

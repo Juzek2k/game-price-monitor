@@ -1,0 +1,281 @@
+{% extends "base.html" %}
+
+{% block title %}Panel Admina — GameTrack{% endblock %}
+
+{% block extra_styles %}
+<style>
+    .stat-card {
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 1.25rem 1.5rem;
+        text-align: center;
+        transition: border-color 0.2s;
+    }
+    .stat-card:hover { border-color: var(--accent); }
+    .stat-number {
+        font-family: 'Rajdhani', sans-serif;
+        font-size: 2.5rem;
+        font-weight: 700;
+        color: var(--accent);
+        line-height: 1;
+    }
+    .stat-label {
+        color: var(--text-muted);
+        font-size: 0.8rem;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        margin-top: 0.3rem;
+    }
+
+    .job-row {
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 0.75rem 1rem;
+        margin-bottom: 0.5rem;
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        flex-wrap: wrap;
+    }
+    .status-dot {
+        width: 8px; height: 8px; border-radius: 50%;
+        flex-shrink: 0;
+    }
+    .status-success { background: var(--discount-text); box-shadow: 0 0 6px var(--discount-text); }
+    .status-error   { background: #ff3b30; box-shadow: 0 0 6px #ff3b30; }
+    .status-running { background: var(--accent); box-shadow: 0 0 6px var(--accent); animation: pulse 1.5s infinite; }
+
+    @keyframes pulse {
+        0%,100% { opacity:1; } 50% { opacity:0.4; }
+    }
+
+    #scanBtn { min-width: 220px; }
+    #scanStatus {
+        border-radius: 8px;
+        padding: 0.75rem 1rem;
+        font-size: 0.85rem;
+        display: none;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<!-- Nagłówek -->
+<div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-3">
+    <div>
+        <h1 class="section-title mb-0">
+            <i class="bi bi-gear me-2" style="color: var(--accent);"></i>
+            Panel <span class="accent">Admina</span>
+        </h1>
+        <p class="text-muted mb-0 mt-1" style="font-size:0.8rem;">Zarządzanie crawlerem i bazą danych</p>
+    </div>
+    <a href="/" class="btn btn-outline-accent">
+        <i class="bi bi-grid me-1"></i>Wróć do listy gier
+    </a>
+</div>
+
+<!-- SEKCJA: Uruchomienie skanowania -->
+<div class="surface mb-4">
+    <h5 class="section-title mb-1">
+        <i class="bi bi-play-circle me-2" style="color:var(--accent2);"></i>Skanowanie
+    </h5>
+    <p class="text-muted mb-3" style="font-size:0.85rem;">
+        Uruchom natychmiastowe skanowanie wszystkich sklepów (Steam, GOG, Epic Games).
+        Crawler działa w osobnym kontenerze Docker — komunikacja odbywa się przez współdzielony plik trigger.
+    </p>
+
+    <div class="d-flex align-items-center flex-wrap gap-3">
+        <button class="btn-danger-scan btn" id="scanBtn" onclick="triggerScan()">
+            <i class="bi bi-play-fill me-2"></i>Uruchom skanowanie
+        </button>
+        <div id="scanStatus"></div>
+    </div>
+
+    <div class="mt-3 p-3 rounded" style="background:var(--bg-card); font-size:0.78rem; color:var(--text-muted);">
+        <i class="bi bi-info-circle me-1" style="color:var(--accent);"></i>
+        <strong style="color:var(--text-primary);">Jak działa trigger?</strong>
+        GUI zapisuje plik <code style="color:var(--accent);">/app/trigger/scan_now.flag</code> na wolumenie Docker.
+        Crawler sprawdza co 30 sekund czy plik istnieje i uruchamia skanowanie po jego wykryciu.
+    </div>
+</div>
+
+<!-- SEKCJA: Statystyki -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="stat-card">
+            <div class="stat-number">{{ stats.total_games }}</div>
+            <div class="stat-label"><i class="bi bi-controller me-1"></i>Gier w bazie</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="stat-card">
+            <div class="stat-number">{{ stats.total_prices }}</div>
+            <div class="stat-label"><i class="bi bi-tags me-1"></i>Rekordów cen</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="stat-card">
+            <div class="stat-number" style="color:var(--discount-text);">{{ stats.games_on_sale }}</div>
+            <div class="stat-label"><i class="bi bi-percent me-1"></i>Gier w promocji</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="stat-card">
+            <div class="stat-number" style="color:var(--accent2);">{{ stats.total_history }}</div>
+            <div class="stat-label"><i class="bi bi-graph-up me-1"></i>Punktów historii</div>
+        </div>
+    </div>
+</div>
+
+<!-- SEKCJA: Status MongoDB -->
+<div class="surface mb-4">
+    <h5 class="section-title mb-3">
+        <i class="bi bi-database me-2" style="color:var(--accent);"></i>Status bazy danych
+    </h5>
+    <div class="d-flex align-items-center gap-3 flex-wrap">
+        <div class="d-flex align-items-center gap-2">
+            <span class="db-indicator {% if db_status %}db-ok{% else %}db-fail{% endif %}"></span>
+            <span style="font-weight:600; color: {% if db_status %}var(--discount-text){% else %}#ff3b30{% endif %}">
+                MongoDB {% if db_status %}połączone{% else %}niedostępne{% endif %}
+            </span>
+        </div>
+        <span class="text-muted" style="font-size:0.8rem;">
+            URI: <code style="color:var(--accent);">{{ 'mongodb://***@mongodb:27017/game_prices' }}</code>
+        </span>
+    </div>
+</div>
+
+<!-- SEKCJA: Logi zadań crawlera -->
+<div class="surface">
+    <h5 class="section-title mb-3">
+        <i class="bi bi-journal-text me-2" style="color:var(--accent);"></i>
+        Ostatnie zadania crawlera
+    </h5>
+
+    {% if jobs %}
+    <div>
+        {% for job in jobs %}
+        <div class="job-row">
+            <span class="status-dot status-{{ job.status }}"></span>
+
+            <span class="badge-store
+                {% if job.store == 'Steam' %}badge-steam
+                {% elif job.store == 'GOG' %}badge-gog
+                {% else %}badge-epic{% endif %}">
+                {{ job.store }}
+            </span>
+
+            <span style="font-weight:600; color:
+                {% if job.status == 'success' %}var(--discount-text)
+                {% elif job.status == 'error' %}#ff3b30
+                {% else %}var(--accent){% endif %}">
+                {{ job.status | upper }}
+            </span>
+
+            {% if job.games_found is defined %}
+            <span class="text-muted" style="font-size:0.8rem;">
+                <i class="bi bi-controller me-1"></i>{{ job.games_found }} gier
+            </span>
+            {% endif %}
+
+            {% if job.error %}
+            <span style="color:#ff3b30; font-size:0.78rem; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="{{ job.error }}">
+                <i class="bi bi-exclamation-triangle me-1"></i>{{ job.error[:80] }}{% if job.error|length > 80 %}...{% endif %}
+            </span>
+            {% endif %}
+
+            <span class="text-muted ms-auto" style="font-size:0.75rem; white-space:nowrap;">
+                <i class="bi bi-clock me-1"></i>{{ job.timestamp }}
+            </span>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <i class="bi bi-journal-x"></i>
+        <p>Brak logów. Uruchom pierwsze skanowanie powyżej.</p>
+    </div>
+    {% endif %}
+</div>
+
+{% endblock %}
+
+
+{% block scripts %}
+<script>
+/**
+ * Wysyła żądanie POST do backendu Flask, który zapisuje plik trigger.
+ * Crawler w osobnym kontenerze wykrywa plik i startuje skanowanie.
+ */
+async function triggerScan() {
+    const btn = document.getElementById('scanBtn');
+    const status = document.getElementById('scanStatus');
+
+    // Zablokuj przycisk podczas oczekiwania
+    btn.disabled = true;
+    btn.innerHTML = `
+        <span class="spinner-border spinner-border-sm me-2" role="status"></span>
+        Wysyłanie sygnału...
+    `;
+
+    status.style.display = 'block';
+    status.style.background = 'rgba(0,229,255,0.1)';
+    status.style.border = '1px solid rgba(0,229,255,0.3)';
+    status.style.color = 'var(--accent)';
+    status.innerHTML = `<i class="bi bi-hourglass-split me-2"></i>Łączenie z backendem...`;
+
+    try {
+        const response = await fetch('/api/trigger-scan', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+        });
+        const data = await response.json();
+
+        if (data.success) {
+            // Sukces
+            status.style.background = 'rgba(76,217,100,0.1)';
+            status.style.border = '1px solid rgba(76,217,100,0.3)';
+            status.style.color = 'var(--discount-text)';
+            status.innerHTML = `
+                <i class="bi bi-check-circle me-2"></i>
+                ${data.message}
+            `;
+            btn.innerHTML = `<i class="bi bi-check-lg me-2"></i>Sygnał wysłany!`;
+
+            // Przywróć przycisk po 5 sekundach
+            setTimeout(() => {
+                btn.disabled = false;
+                btn.innerHTML = `<i class="bi bi-play-fill me-2"></i>Uruchom skanowanie`;
+            }, 5000);
+
+        } else {
+            throw new Error(data.error || 'Nieznany błąd');
+        }
+
+    } catch (err) {
+        // Błąd
+        status.style.background = 'rgba(255,59,48,0.1)';
+        status.style.border = '1px solid rgba(255,59,48,0.3)';
+        status.style.color = '#ff3b30';
+        status.innerHTML = `<i class="bi bi-exclamation-triangle me-2"></i>Błąd: ${err.message}`;
+
+        btn.disabled = false;
+        btn.innerHTML = `<i class="bi bi-play-fill me-2"></i>Uruchom skanowanie`;
+    }
+}
+
+// Automatyczne odświeżanie statystyk co 30 sekund
+setInterval(async () => {
+    try {
+        const r = await fetch('/api/stats');
+        const d = await r.json();
+        if (d.db_connected) {
+            // Możesz tu zaktualizować statystyki bez przeładowania strony
+        }
+    } catch {}
+}, 30000);
+</script>
+{% endblock %}

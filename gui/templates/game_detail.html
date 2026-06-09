@@ -1,0 +1,427 @@
+{% extends "base.html" %}
+
+{% block title %}{{ game.title }} — GameTrack{% endblock %}
+
+{% block extra_styles %}
+<style>
+    .price-card {
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 1rem 1.25rem;
+        transition: border-color 0.2s;
+    }
+    .price-card:hover { border-color: var(--accent); }
+    .price-card.steam { border-left: 3px solid #4a6fa5; }
+    .price-card.gog   { border-left: 3px solid var(--gog-color); }
+    .price-card.epic  { border-left: 3px solid var(--epic-color); }
+
+    .price-big {
+        font-family: 'Rajdhani', sans-serif;
+        font-size: 2rem;
+        font-weight: 700;
+        color: var(--text-primary);
+    }
+    .price-original {
+        text-decoration: line-through;
+        color: var(--text-muted);
+        font-size: 0.9rem;
+    }
+
+    .game-hero {
+        background: var(--bg-surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        overflow: hidden;
+    }
+
+    .chart-container {
+        background: var(--bg-surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 1.5rem;
+    }
+
+    .requirements-box {
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 1rem;
+        font-size: 0.8rem;
+        color: var(--text-muted);
+    }
+    .requirements-box strong { color: var(--text-primary); }
+
+    .stat-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        padding: 4px 12px;
+        font-size: 0.8rem;
+        color: var(--text-muted);
+    }
+    .stat-chip strong { color: var(--text-primary); }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<!-- Breadcrumb -->
+<nav aria-label="breadcrumb" class="mb-3">
+    <ol class="breadcrumb" style="background:none; padding:0; font-size:0.8rem;">
+        <li class="breadcrumb-item">
+            <a href="/" style="color:var(--accent); text-decoration:none;">
+                <i class="bi bi-grid me-1"></i>Gry
+            </a>
+        </li>
+        <li class="breadcrumb-item active" style="color:var(--text-muted);">{{ game.title }}</li>
+    </ol>
+</nav>
+
+<!-- Hero sekcja gry -->
+<div class="game-hero mb-4">
+    <div class="row g-0">
+        <!-- Okładka -->
+        {% if game.cover_url %}
+        <div class="col-md-3 d-none d-md-block">
+            <img src="{{ game.cover_url }}" alt="{{ game.title }}"
+                 style="width:100%; height:220px; object-fit:cover;">
+        </div>
+        {% endif %}
+
+        <!-- Informacje -->
+        <div class="col-md-9 p-3 p-md-4">
+            <div class="d-flex align-items-start justify-content-between flex-wrap gap-2">
+                <div>
+                    <h2 style="font-family:'Rajdhani',sans-serif; font-size:1.8rem; font-weight:700; margin-bottom:0.3rem;">
+                        {{ game.title }}
+                    </h2>
+                    <div class="d-flex flex-wrap gap-2 mb-2">
+                        {% if game.developer %}
+                        <span class="stat-chip">
+                            <i class="bi bi-code-slash"></i>
+                            <strong>{{ game.developer }}</strong>
+                        </span>
+                        {% endif %}
+                        {% if game.release_date %}
+                        <span class="stat-chip">
+                            <i class="bi bi-calendar3"></i>
+                            {{ game.release_date }}
+                        </span>
+                        {% endif %}
+                        {% if community and community.metacritic_score %}
+                        <span class="stat-chip">
+                            <i class="bi bi-star-fill" style="color:#ffcc02;"></i>
+                            <strong>Metacritic: {{ community.metacritic_score }}</strong>
+                        </span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Opis -->
+            <p style="color:var(--text-muted); font-size:0.88rem; line-height:1.6; margin-bottom:1rem;">
+                {{ game.description or 'Brak opisu.' }}
+            </p>
+
+            <!-- Gatunki i platformy -->
+            <div class="d-flex flex-wrap gap-2">
+                {% for genre in game.genres %}
+                <span class="badge" style="background:rgba(0,229,255,0.1); color:var(--accent); border:1px solid rgba(0,229,255,0.2); font-weight:500; border-radius:6px; font-size:0.75rem;">
+                    {{ genre }}
+                </span>
+                {% endfor %}
+                {% for platform in game.platforms %}
+                <span class="badge" style="background:rgba(255,255,255,0.05); color:var(--text-muted); border:1px solid var(--border); font-weight:500; border-radius:6px; font-size:0.75rem;">
+                    {{ platform }}
+                </span>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- LEWA KOLUMNA: Ceny -->
+    <div class="col-md-5">
+        <h5 class="section-title mb-3">
+            <i class="bi bi-tags me-2" style="color:var(--accent);"></i>Ceny w sklepach
+        </h5>
+
+        {% if prices %}
+        <div class="d-flex flex-column gap-3">
+            {% for price in prices %}
+            <div class="price-card {{ price.store | lower }}">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <span class="badge-store badge-{{ price.store | lower }} mb-2 d-inline-block">
+                            {{ price.store }}
+                        </span>
+
+                        {% if price.is_free %}
+                        <div class="price-big" style="color: var(--discount-text);">GRATIS</div>
+                        {% else %}
+                        <div class="d-flex align-items-baseline gap-2">
+                            <div class="price-big">{{ "%.2f"|format(price.price_current) }} {{ price.currency }}</div>
+                            {% if price.price_original and price.price_original != price.price_current %}
+                            <div class="price-original">{{ "%.2f"|format(price.price_original) }}</div>
+                            {% endif %}
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    {% if price.discount_percent and price.discount_percent > 0 %}
+                    <div class="discount-badge" style="font-size:1.1rem; padding:4px 12px;">
+                        -{{ price.discount_percent }}%
+                    </div>
+                    {% endif %}
+                </div>
+
+                <a href="{{ price.store_url }}" target="_blank" rel="noopener"
+                   class="btn btn-accent mt-2 w-100" style="font-size:0.8rem;"
+                   onclick="event.stopPropagation()">
+                    <i class="bi bi-box-arrow-up-right me-1"></i>Kup w {{ price.store }}
+                </a>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="surface text-center" style="padding: 2rem; color: var(--text-muted);">
+            <i class="bi bi-tags" style="font-size:2rem; display:block; margin-bottom:0.5rem;"></i>
+            Brak danych cenowych. Uruchom skanowanie.
+        </div>
+        {% endif %}
+
+        <!-- Wymagania systemowe -->
+        {% if game.requirements %}
+        <h5 class="section-title mb-3 mt-4">
+            <i class="bi bi-cpu me-2" style="color:var(--accent);"></i>Wymagania
+        </h5>
+        {% if game.requirements.minimum %}
+        <div class="requirements-box mb-2">
+            <strong>Minimalne:</strong><br>
+            {{ game.requirements.minimum | striptags if game.requirements.minimum is string else '' }}
+        </div>
+        {% endif %}
+        {% if game.requirements.recommended %}
+        <div class="requirements-box">
+            <strong>Zalecane:</strong><br>
+            {{ game.requirements.recommended | striptags if game.requirements.recommended is string else '' }}
+        </div>
+        {% endif %}
+        {% endif %}
+    </div>
+
+    <!-- PRAWA KOLUMNA: Wykres historii cen -->
+    <div class="col-md-7">
+        <div class="chart-container">
+            <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+                <h5 class="section-title mb-0">
+                    <i class="bi bi-graph-up me-2" style="color:var(--accent);"></i>Historia cen
+                </h5>
+
+                <!-- Wybór sklepu dla wykresu -->
+                <select class="form-select" id="chartStoreSelect" style="width:auto; font-size:0.8rem;">
+                    <option value="">Wszystkie sklepy</option>
+                    {% for price in prices %}
+                    <option value="{{ price.store }}">{{ price.store }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <!-- Canvas dla Chart.js -->
+            <div style="position:relative; height:300px;">
+                <canvas id="priceChart"></canvas>
+            </div>
+
+            <!-- Loader -->
+            <div id="chartLoader" class="text-center py-4">
+                <div class="spinner-border spinner-border-sm" style="color:var(--accent);"></div>
+                <span class="text-muted ms-2" style="font-size:0.8rem;">Ładowanie historii...</span>
+            </div>
+
+            <!-- Brak danych -->
+            <div id="chartEmpty" class="text-center py-4 d-none" style="color:var(--text-muted);">
+                <i class="bi bi-graph-up" style="font-size:2rem; display:block; margin-bottom:0.5rem; opacity:0.4;"></i>
+                Brak historii cen. Dane zbierane są przy każdej zmianie ceny.
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Przycisk powrotu -->
+<div class="mt-4">
+    <a href="/" class="btn-outline-accent btn">
+        <i class="bi bi-arrow-left me-1"></i>Powrót do listy
+    </a>
+</div>
+
+{% endblock %}
+
+
+{% block scripts %}
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
+<script>
+// =============================================================
+// Wykres historii cen — Chart.js
+// =============================================================
+
+const GAME_SLUG = "{{ game.slug }}";
+
+// Paleta kolorów dla poszczególnych sklepów
+const STORE_COLORS = {
+    'Steam': { border: '#4a6fa5', bg: 'rgba(74,111,165,0.15)' },
+    'GOG':   { border: '#7b2fff', bg: 'rgba(123,47,255,0.15)' },
+    'Epic':  { border: '#2d7ff9', bg: 'rgba(45,127,249,0.15)' },
+};
+
+let chart = null;
+
+// Konfiguracja wyglądu Chart.js pasująca do ciemnego motywu
+Chart.defaults.color = '#7b85a0';
+Chart.defaults.borderColor = 'rgba(255,255,255,0.05)';
+Chart.defaults.font.family = "'Inter', sans-serif";
+
+/**
+ * Pobiera historię cen z API backendu i renderuje wykres.
+ * @param {string} store - Opcjonalny filtr sklepu
+ */
+async function loadPriceHistory(store = '') {
+    const loader = document.getElementById('chartLoader');
+    const empty  = document.getElementById('chartEmpty');
+    const canvas = document.getElementById('priceChart');
+
+    // Pokaż loader, ukryj resztę
+    loader.classList.remove('d-none');
+    empty.classList.add('d-none');
+    canvas.style.display = 'none';
+
+    try {
+        const url = `/api/price-history/${GAME_SLUG}` + (store ? `?store=${store}` : '');
+        const response = await fetch(url);
+        const data = await response.json();
+
+        if (!data.success) {
+            throw new Error(data.error || 'Błąd API');
+        }
+
+        const datasets = data.datasets;
+        const hasData = Object.keys(datasets).some(k => datasets[k].data.length > 0);
+
+        if (!hasData) {
+            loader.classList.add('d-none');
+            empty.classList.remove('d-none');
+            return;
+        }
+
+        // Zniszcz poprzedni wykres (jeśli istnieje)
+        if (chart) chart.destroy();
+
+        // Zbuduj datasety dla Chart.js
+        const chartDatasets = Object.entries(datasets).map(([storeName, storeData]) => {
+            const colors = STORE_COLORS[storeName] || { border: '#00e5ff', bg: 'rgba(0,229,255,0.15)' };
+            return {
+                label: storeName,
+                data: storeData.data,
+                borderColor: colors.border,
+                backgroundColor: colors.bg,
+                fill: true,
+                tension: 0.4,             // Wygładzone linie
+                pointRadius: 4,
+                pointHoverRadius: 6,
+                pointBackgroundColor: colors.border,
+                borderWidth: 2,
+            };
+        });
+
+        // Użyj etykiet z pierwszego datasetu (lub scal wszystkie)
+        const allLabels = [...new Set(
+            Object.values(datasets).flatMap(d => d.labels)
+        )].sort();
+
+        canvas.style.display = 'block';
+        loader.classList.add('d-none');
+
+        // Inicjalizacja wykresu
+        const ctx = canvas.getContext('2d');
+        chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: allLabels,
+                datasets: chartDatasets,
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: {
+                    intersect: false,
+                    mode: 'index',
+                },
+                plugins: {
+                    legend: {
+                        position: 'top',
+                        labels: {
+                            color: '#7b85a0',
+                            usePointStyle: true,
+                            padding: 16,
+                        },
+                    },
+                    tooltip: {
+                        backgroundColor: '#1c2030',
+                        borderColor: 'rgba(255,255,255,0.1)',
+                        borderWidth: 1,
+                        titleColor: '#e8eaf6',
+                        bodyColor: '#7b85a0',
+                        padding: 12,
+                        callbacks: {
+                            // Formatuj cenę w toolipie
+                            label: (context) => {
+                                const val = context.parsed.y;
+                                return ` ${context.dataset.label}: ${val.toFixed(2)} PLN`;
+                            }
+                        }
+                    },
+                },
+                scales: {
+                    x: {
+                        grid: { color: 'rgba(255,255,255,0.04)' },
+                        ticks: { color: '#7b85a0', maxTicksLimit: 8, font: { size: 11 } },
+                    },
+                    y: {
+                        grid: { color: 'rgba(255,255,255,0.04)' },
+                        ticks: {
+                            color: '#7b85a0',
+                            font: { size: 11 },
+                            callback: (val) => `${val} PLN`,
+                        },
+                        title: {
+                            display: true,
+                            text: 'Cena (PLN)',
+                            color: '#7b85a0',
+                        }
+                    },
+                },
+            },
+        });
+
+    } catch (err) {
+        console.error('Błąd ładowania historii cen:', err);
+        loader.classList.add('d-none');
+        empty.classList.remove('d-none');
+    }
+}
+
+// Załaduj historię przy otwarciu strony
+loadPriceHistory();
+
+// Zmiana sklepu w selekcie odświeża wykres
+document.getElementById('chartStoreSelect').addEventListener('change', (e) => {
+    loadPriceHistory(e.target.value);
+});
+</script>
+{% endblock %}

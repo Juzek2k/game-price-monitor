@@ -1,0 +1,93 @@
+version: "3.9"
+
+# =============================================================
+# Rozproszony agregator cen gier wideo
+# Architektura: GUI (Flask) + Crawler (Python) + Baza (MongoDB)
+# =============================================================
+
+services:
+
+  # ----------------------------------------------------------
+  # MODUŁ 3: Baza danych MongoDB
+  # ----------------------------------------------------------
+  mongodb:
+    image: mongo:7.0
+    container_name: game_monitor_db
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:-admin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:-securepassword}
+      MONGO_INITDB_DATABASE: game_prices
+    volumes:
+      - mongo_data:/data/db
+      - ./mongo-init/init.js:/docker-entrypoint-initdb.d/init.js:ro
+    ports:
+      - "27017:27017"
+    networks:
+      - monitor_net
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ----------------------------------------------------------
+  # MODUŁ 2: Silnik scrapera (Crawler)
+  # ----------------------------------------------------------
+  crawler:
+    build:
+      context: ./crawler
+      dockerfile: Dockerfile
+    container_name: game_monitor_crawler
+    restart: unless-stopped
+    environment:
+      MONGO_URI: mongodb://${MONGO_ROOT_USER:-admin}:${MONGO_ROOT_PASSWORD:-securepassword}@mongodb:27017/game_prices?authSource=admin
+      SCAN_INTERVAL_HOURS: ${SCAN_INTERVAL_HOURS:-6}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks:
+      - monitor_net
+    volumes:
+      - crawler_logs:/app/logs
+      - scan_trigger:/app/trigger  # Współdzielony wolumen do wyzwalania skanowania
+    command: python crawler.py --mode daemon
+
+  # ----------------------------------------------------------
+  # MODUŁ 1: Interfejs graficzny (Flask GUI)
+  # ----------------------------------------------------------
+  gui:
+    build:
+      context: ./gui
+      dockerfile: Dockerfile
+    container_name: game_monitor_gui
+    restart: unless-stopped
+    environment:
+      MONGO_URI: mongodb://${MONGO_ROOT_USER:-admin}:${MONGO_ROOT_PASSWORD:-securepassword}@mongodb:27017/game_prices?authSource=admin
+      SECRET_KEY: ${SECRET_KEY:-change_me_in_production}
+      FLASK_ENV: ${FLASK_ENV:-production}
+    ports:
+      - "${GUI_PORT:-5000}:5000"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks:
+      - monitor_net
+    volumes:
+      - scan_trigger:/app/trigger  # Ten sam wolumen — GUI zapisuje trigger, Crawler go czyta
+
+# ----------------------------------------------------------
+# Sieci i wolumeny
+# ----------------------------------------------------------
+networks:
+  monitor_net:
+    driver: bridge
+
+volumes:
+  mongo_data:
+    driver: local
+  crawler_logs:
+    driver: local
+  scan_trigger:
+    driver: local
